@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Job Photos</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <div id="message">
+    <h1 id="messageTitle">Opening job…</h1>
+    <p id="messageText" class="muted"></p>
+    <button id="reload" hidden>Try again</button>
+  </div>
+
+  <div id="app" hidden>
+    <h1 id="jobName"></h1>
+    <p class="muted">Add photos for this job</p>
+
+    <div class="panel">
+      <label for="person">Your name</label>
+      <input id="person" type="text" autocomplete="name" maxlength="40" aria-describedby="personHelp">
+      <p id="personHelp" class="muted small">Your name, the date and the time are stamped on each photo.</p>
+      <button id="openCamera" class="primary big">Take photos</button>
+      <button id="choose" class="big">Choose from camera roll</button>
+      <input id="library" type="file" accept="image/*" multiple hidden>
+      <input id="phoneCamera" type="file" accept="image/*" capture="environment" hidden>
+    </div>
+
+    <div class="panel" id="uploads" hidden>
+      <p id="summary" role="status"></p>
+      <ul id="photos"></ul>
+    </div>
+  </div>
+</main>
+
+<div id="camera" role="dialog" aria-label="Camera" hidden>
+  <video id="video" autoplay playsinline muted></video>
+  <p id="cameraNote" role="status"></p>
+  <div class="controls">
+    <button id="closeCamera">Done</button>
+    <button id="shutter" aria-label="Take photo" disabled></button>
+    <button id="torch" aria-pressed="false" hidden>Light</button>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script src="api.js"></script>
+<script src="photo.js"></script>
+<script src="upload.js"></script>
+</body>
+</html>

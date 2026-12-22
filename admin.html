@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Job Photos admin</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="wide">
+  <h1>Job Photos admin</h1>
+
+  <form id="login" class="panel">
+    <label for="password">Admin password</label>
+    <input id="password" type="password" autocomplete="current-password" required>
+    <button class="primary">Sign in</button>
+    <p id="loginError" class="error" role="alert"></p>
+  </form>
+
+  <div id="admin" hidden>
+    <form id="jobForm" class="panel">
+      <h2 id="formTitle">New job</h2>
+      <label for="name">Job name</label>
+      <input id="name" type="text" maxlength="100" required placeholder="123 Main St kitchen">
+      <label for="folder">Google Drive folder link</label>
+      <input id="folder" type="text" required placeholder="https://drive.google.com/drive/folders/…">
+      <div class="row">
+        <button id="save" class="primary">Create job</button>
+        <button id="cancel" type="button" hidden>Cancel</button>
+      </div>
+      <p id="formError" class="error" role="alert"></p>
+    </form>
+    <p id="listNote" class="muted" role="status" style="margin-top:18px"></p>
+    <div id="jobs"></div>
+  </div>
+</main>
+
+<div id="sign">
+  <h1></h1>
+  <p>Scan to add job photos</p>
+  <img alt="">
+</div>
+
+<script src="config.js"></script>
+<script src="api.js"></script>
+<script src="qr.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>
