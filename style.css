@@ -34,13 +34,52 @@ button.danger { color: var(--bad); }
 :focus-visible { outline: 3px solid #1c5fd4; outline-offset: 2px; }
 .row { display: flex; flex-wrap: wrap; gap: 10px; }
 
-/* Upload list */
-#summary { font-weight: 600; margin: 0; }
-#photos { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 10px; }
-#photos li { display: grid; grid-template-columns: 72px 1fr auto; gap: 12px; align-items: center; }
-#photos img { width: 72px; height: 72px; object-fit: cover; border-radius: 6px; background: var(--line); display: block; }
-#photos .done { color: var(--ok); font-weight: 600; }
-#photos .failed { color: var(--bad); font-weight: 600; }
+/* Photos to check and upload */
+.grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.grid li { position: relative; aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: var(--line); }
+.grid .open { display: block; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 8px; background: none; opacity: 1; }
+.grid .open:focus-visible { outline-offset: -3px; }
+.grid img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.grid img:not([src]) { visibility: hidden; }
+.grid .state {
+  position: absolute; inset: auto 0 0; padding: 4px 6px; font-size: 13px; line-height: 1.25; font-weight: 600;
+  text-align: center; color: #fff; background: rgba(0,0,0,.72); pointer-events: none;
+}
+.grid .state:empty { display: none; }
+.grid .state.done { background: var(--ok); }
+.grid .state.failed { background: var(--bad); }
+.grid .cross { /* 44px to tap, 30px to look at */
+  position: absolute; top: 0; right: 0; width: 44px; min-height: 44px; padding: 0; border: 7px solid transparent;
+  border-radius: 50%; background: rgba(0,0,0,.72) padding-box; color: #fff; font-size: 24px; line-height: 1;
+}
+.grid .retry { position: absolute; left: 4px; bottom: 44px; min-height: 36px; padding: 4px 10px; font-size: 14px; }
+.grid .failed ~ .retry { bottom: 30px; }
+#uploads { scroll-margin-top: 8px; }
+#uploads h2 { margin-bottom: 4px; }
+#problems { margin: 12px 0 0; }
+#finishedText { color: var(--ok); font-weight: 600; }
+
+/* Stays at the bottom of the screen while the photos scroll */
+#bar {
+  position: sticky; bottom: 0; z-index: 5; margin: 0 -16px; background: var(--ground);
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+}
+#bar p { margin: 0 0 8px; font-weight: 600; }
+#bar .big { margin-top: 0; }
+#removed { display: flex; align-items: center; justify-content: space-between; }
+#progress { display: block; width: 100%; height: 12px; margin-bottom: 12px; appearance: none; border: 0; border-radius: 6px; overflow: hidden; background: var(--line); accent-color: var(--ok); }
+#progress::-webkit-progress-bar { background: var(--line); }
+#progress::-webkit-progress-value { background: var(--ok); }
+#progress::-moz-progress-bar { background: var(--ok); }
+
+dialog { border: 0; border-radius: 14px; padding: 24px; width: min(420px, calc(100vw - 32px)); color: var(--ink); background: var(--panel); }
+dialog::backdrop { background: rgba(0,0,0,.6); }
+#result { text-align: center; }
+#result h2 { font-size: 24px; margin-bottom: 8px; }
+#resultMark { width: 64px; height: 64px; margin: 0 auto 14px; border-radius: 50%; background: var(--ok); color: #fff; font-size: 36px; line-height: 64px; }
+#viewer { padding: 12px; width: min(720px, calc(100vw - 16px)); }
+#viewerImage { display: block; width: 100%; max-height: 68vh; max-height: 68dvh; object-fit: contain; margin-bottom: 12px; }
+#viewer button { flex: 1; min-height: 52px; }
 
 /* Camera */
 #camera { position: fixed; inset: 0; background: #000; color: #fff; display: flex; flex-direction: column; z-index: 10; }

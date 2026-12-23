@@ -1,6 +1,8 @@
 const $ = id => document.getElementById(id);
 const jobId = new URLSearchParams(location.search).get('j') || '';
-const photos = []; // everything shown in the list, oldest first
+// Every photo on the page, oldest first. A photo's state goes:
+// preparing > ready (can be removed) > waiting > uploading > done, or paused / failed
+const photos = [];
 const RETRY_SECONDS = [2, 5, 15, 30, 60];
 const MAX_AT_ONCE = 2;
 
@@ -28,23 +30,37 @@ async function store(mode, run) {
 
 /* ---------- Upload queue ---------- */
 
+const FIELDS = ['photoId', 'jobId', 'created', 'person', 'day', 'time', 'blob', 'thumb', 'sent'];
+const newId = () => [...crypto.getRandomValues(new Uint8Array(10))].map(b => b.toString(16).padStart(2, '0')).join('');
+
+// If the browser blocks storage (private mode), the photo still uploads from memory.
+const keep = photo => store('readwrite', s => s.put(Object.fromEntries(FIELDS.map(f => [f, photo[f]])))).catch(() => {});
+const forget = photo => store('readwrite', s => s.delete(photo.photoId)).catch(() => {});
+
 function addPhoto(photo) {
-  photo.state ||= 'waiting';
   photo.tries = 0;
   photos.push(photo);
   render();
+  return photo;
 }
 
-async function queuePhoto(details) {
-  const photo = {
-    ...details, jobId, created: Date.now(),
-    photoId: [...crypto.getRandomValues(new Uint8Array(10))].map(b => b.toString(16).padStart(2, '0')).join(''),
-  };
-  // If the browser blocks storage (private mode), the photo still uploads from memory.
-  await store('readwrite', s => s.put(photo)).catch(() => {});
-  addPhoto(photo);
-  pump();
+// The photo is stamped and can now be checked, removed or uploaded.
+async function makeReady(photo, details) {
+  Object.assign(photo, details, { jobId, created: Date.now(), photoId: newId(), sent: false, state: 'ready' });
+  render();
+  await keep(photo);
 }
+
+$('upload').onclick = () => {
+  for (const photo of photos.filter(p => p.state === 'ready')) {
+    photo.sent = true;
+    photo.state = 'waiting';
+    keep(photo);
+  }
+  clearUndo();
+  render();
+  pump();
+};
 
 function pump() {
   while (photos.filter(p => p.state === 'uploading').length < MAX_AT_ONCE) {
@@ -63,7 +79,7 @@ async function send(photo) {
     await api('upload', { jobId, photoId, person, day, time, data }, 180000);
     photo.state = 'done';
     photo.blob = null;
-    store('readwrite', s => s.delete(photoId)).catch(() => {});
+    forget(photo);
   } catch (err) {
     if (err.code && err.code !== 'NETWORK' && err.code !== 'RETRY') {
       photo.state = 'failed';
@@ -76,11 +92,13 @@ async function send(photo) {
   }
   render();
   pump();
+  announce();
 }
 
 function resume(photo) {
   clearTimeout(photo.timer);
   photo.state = 'waiting';
+  photo.told = false;
   render();
   pump();
 }
@@ -95,43 +113,162 @@ function toBase64(blob) {
   });
 }
 
-/* ---------- List ---------- */
+/* ---------- Remove and undo ---------- */
 
-const LABELS = {
-  preparing: 'Preparing…', waiting: 'Waiting to upload', uploading: 'Uploading…',
-  paused: 'No connection. Will retry.', done: 'Uploaded',
+let removed = null; // { photo, index } of the last removal, until Undo is no longer offered
+
+function removePhoto(photo) {
+  clearUndo();
+  const index = photos.indexOf(photo);
+  photos.splice(index, 1);
+  photo.tile.remove();
+  if (photo.photoId) {
+    forget(photo);
+    removed = { photo, index, timer: setTimeout(() => { clearUndo(); render(); }, 8000) };
+  }
+  render();
+}
+
+function clearUndo() {
+  if (removed) clearTimeout(removed.timer);
+  removed = null;
+}
+
+$('undo').onclick = () => {
+  const { photo, index } = removed;
+  clearUndo();
+  photos.splice(index, 0, photo);
+  keep(photo);
+  render();
 };
 
-function render() {
-  const count = state => photos.filter(p => p.state === state).length;
-  const done = count('done'), failed = count('failed'), total = photos.length, left = total - done - failed;
-  $('uploads').hidden = !total;
-  let text = left ? `${done} of ${total} uploaded. Keep this page open.` : `${done} ${done === 1 ? 'photo' : 'photos'} uploaded.`;
-  if (failed) text += ` ${failed} did not upload.`;
-  if ($('summary').textContent !== text) $('summary').textContent = text;
-  if (!$('camera').hidden && !$('shutter').disabled) $('cameraNote').textContent = total ? text : '';
+let viewing = null;
+function view(photo) {
+  if (!photo.blob) return;
+  viewing = photo;
+  $('viewerImage').src = URL.createObjectURL(photo.blob);
+  $('viewerRemove').hidden = !canRemove(photo);
+  $('viewerClose').textContent = canRemove(photo) ? 'Keep photo' : 'Close';
+  $('viewer').showModal();
+}
+$('viewerClose').onclick = () => $('viewer').close();
+$('viewerRemove').onclick = () => {
+  const photo = viewing;
+  $('viewer').close();
+  if (canRemove(photo)) removePhoto(photo);
+};
+$('viewer').onclose = () => {
+  URL.revokeObjectURL($('viewerImage').src);
+  $('viewerImage').removeAttribute('src');
+  viewing = null;
+  announce();
+};
 
-  for (const photo of photos) {
-    if (!photo.row) {
-      photo.row = document.createElement('li');
-      photo.img = document.createElement('img');
-      photo.img.alt = '';
-      photo.label = document.createElement('span');
-      photo.retry = document.createElement('button');
-      photo.retry.textContent = 'Retry';
-      photo.retry.onclick = () => resume(photo);
-      photo.row.append(photo.img, photo.label, photo.retry);
-      $('photos').prepend(photo.row);
-    }
+/* ---------- Photo tiles and progress ---------- */
+
+const LABELS = {
+  preparing: 'Preparing…', ready: '', waiting: 'Waiting…', uploading: 'Uploading…',
+  paused: 'No signal, will retry', failed: 'Not sent', done: '✓ Uploaded',
+};
+const SENDING = ['waiting', 'uploading', 'paused'];
+const canRemove = photo => ['ready', 'failed'].includes(photo.state);
+const plural = n => `${n} ${n === 1 ? 'photo' : 'photos'}`;
+
+function makeTile(photo) {
+  const make = (tag, props) => Object.assign(document.createElement(tag), props);
+  photo.tile = make('li', {});
+  photo.open = make('button', { className: 'open', onclick: () => view(photo) });
+  photo.img = make('img', { alt: '' });
+  photo.open.append(photo.img);
+  photo.label = make('span', {});
+  photo.cross = make('button', { className: 'cross', textContent: '×', onclick: () => removePhoto(photo) });
+  photo.retry = make('button', { className: 'retry', textContent: 'Retry', onclick: () => resume(photo) });
+  photo.tile.append(photo.open, photo.label, photo.cross, photo.retry);
+}
+
+function render() {
+  const current = photos.filter(p => !p.finished), finished = photos.filter(p => p.finished);
+  const count = (...states) => current.filter(p => states.includes(p.state)).length;
+  const ready = count('ready'), preparing = count('preparing'), sending = count(...SENDING), done = count('done');
+
+  current.forEach((photo, i) => {
+    if (!photo.tile) makeTile(photo);
+    if ($('photos').children[i] !== photo.tile) $('photos').insertBefore(photo.tile, $('photos').children[i] || null);
     if (photo.thumb && !photo.img.src) photo.img.src = photo.thumb;
-    photo.label.textContent = photo.state === 'failed' ? photo.error : LABELS[photo.state];
-    photo.label.className = photo.state;
+    photo.open.setAttribute('aria-label', `View photo ${i + 1}`);
+    photo.open.disabled = !photo.blob;
+    photo.cross.setAttribute('aria-label', `Remove photo ${i + 1}`);
+    photo.cross.hidden = !canRemove(photo);
     photo.retry.hidden = !(photo.state === 'paused' || (photo.state === 'failed' && photo.blob));
+    photo.label.textContent = LABELS[photo.state];
+    photo.label.className = `state ${photo.state}`;
+  });
+
+  $('uploads').hidden = !current.length;
+  $('uploadsTitle').textContent = sending ? 'Uploading your photos' : 'Check your photos';
+  $('uploadsHelp').hidden = !ready;
+  const problems = [...new Set(current.filter(p => p.state === 'failed').map(p => p.error))].join(' ');
+  $('problems').hidden = !problems;
+  $('problems').textContent = problems;
+
+  $('removed').hidden = !removed;
+  $('sending').hidden = !sending;
+  if (sending) {
+    const text = `${done} of ${done + sending} uploaded. Keep this page open.`;
+    if ($('progressText').textContent !== text) $('progressText').textContent = text;
+    $('progress').max = done + sending;
+    $('progress').value = done;
+  }
+  $('upload').hidden = !ready && !preparing;
+  $('upload').disabled = preparing > 0;
+  $('upload').textContent = preparing ? `Preparing ${plural(preparing)}…` : `Upload ${sending ? `${ready} more` : plural(ready)}`;
+  $('bar').hidden = !(ready || preparing || sending || removed);
+
+  $('finished').hidden = !finished.length;
+  $('finishedText').textContent = `✓ ${plural(finished.length)} uploaded.${current.length ? '' : ' You can close this page.'}`;
+
+  if (!$('camera').hidden && !$('shutter').disabled) {
+    $('cameraNote').textContent = ready + preparing ? `${plural(ready + preparing)} taken. Tap Done to check and upload.` : '';
   }
 }
 
+// Once nothing is left to send, say so. Waits until the camera or photo viewer is closed.
+function announce() {
+  const current = photos.filter(p => !p.finished);
+  if (current.some(p => SENDING.includes(p.state))) return;
+  if (!$('camera').hidden || $('viewer').open || $('result').open) return;
+  const done = current.filter(p => p.state === 'done');
+  const failed = current.filter(p => p.state === 'failed' && p.sent && !p.told);
+  if (!done.length && !failed.length) return;
+
+  const unsent = current.filter(p => ['ready', 'preparing'].includes(p.state)).length;
+  const problem = current.filter(p => p.state === 'failed' && p.sent).length;
+  $('resultMark').hidden = problem > 0;
+  $('resultTitle').textContent = problem ? `${plural(problem)} did not upload`
+    : unsent ? `${plural(done.length)} uploaded`
+    : done.length === 1 ? 'Your photo is uploaded' : done.length === 2 ? 'Both photos are uploaded' : `All ${done.length} photos are uploaded`;
+  $('resultText').textContent = problem
+    ? `${done.length ? `${plural(done.length)} uploaded. ` : ''}${current.find(p => p.state === 'failed' && p.sent).error} You can retry or remove what is left.`
+    : unsent ? `You still have ${plural(unsent)} to check and upload.`
+    : 'You can close this page now.';
+  $('resultClose').textContent = problem || unsent ? 'Check photos' : 'Add more photos';
+
+  failed.forEach(p => { p.told = true; });
+  for (const photo of done) {
+    photo.finished = true;
+    $('finishedPhotos').prepend(photo.tile);
+  }
+  render();
+  $('result').showModal();
+}
+$('resultClose').onclick = () => {
+  $('result').close();
+  if (photos.some(p => !p.finished)) showPhotos(); else scrollTo(0, 0);
+};
+$('result').onclose = announce;
+
 addEventListener('beforeunload', event => {
-  if (photos.some(p => !['done', 'failed'].includes(p.state))) event.preventDefault();
+  if (photos.some(p => ['preparing', 'ready', ...SENDING].includes(p.state))) event.preventDefault();
 });
 
 /* ---------- Name ---------- */
@@ -166,24 +303,25 @@ $('library').onchange = $('phoneCamera').onchange = event => {
   event.target.value = '';
   if (!person) return;
   for (const file of files) {
-    const placeholder = { state: 'preparing' };
-    addPhoto(placeholder);
+    const photo = addPhoto({ state: 'preparing' });
     preparing = preparing.then(async () => {
       try {
-        const ready = await photoFromFile(file, person);
-        photos.splice(photos.indexOf(placeholder), 1);
-        placeholder.row.remove();
-        await queuePhoto(ready);
+        await makeReady(photo, await photoFromFile(file, person));
       } catch (err) {
-        placeholder.state = 'failed';
-        placeholder.error = `${file.name}: ${err.message}`;
+        photo.state = 'failed';
+        photo.error = `${file.name}: ${err.message}`;
         render();
       }
     });
   }
+  showPhotos();
 };
 
-/* ---------- In-app camera: frames go straight to the queue, never to the camera roll ---------- */
+function showPhotos() {
+  if (!$('uploads').hidden) $('uploads').scrollIntoView({ block: 'start' });
+}
+
+/* ---------- In-app camera: frames go straight to the page, never to the camera roll ---------- */
 
 let stream = null, cameraPerson = '', cameraRequest = 0;
 
@@ -233,7 +371,9 @@ function stopCamera() {
 function closeCamera() {
   stopCamera();
   $('camera').hidden = true;
-  $('openCamera').focus();
+  $('openCamera').focus({ preventScroll: true });
+  if (photos.some(p => ['ready', 'preparing'].includes(p.state))) showPhotos();
+  announce();
 }
 
 $('openCamera').onclick = () => {
@@ -252,9 +392,14 @@ $('shutter').onclick = async () => {
   const frame = drawScaled(video, video.videoWidth, video.videoHeight);
   $('camera').classList.add('flash');
   setTimeout(() => $('camera').classList.remove('flash'), 120);
+  // Listed straight away, so Upload waits for it even if Done is tapped at once
+  const photo = addPhoto({ state: 'preparing' });
   try {
-    await queuePhoto(await finishPhoto(frame, cameraPerson, new Date(), true));
+    await makeReady(photo, await finishPhoto(frame, cameraPerson, new Date(), true));
   } catch (err) {
+    photo.state = 'failed';
+    photo.error = err.message;
+    render();
     $('cameraNote').textContent = err.message;
   }
 };
@@ -292,9 +437,9 @@ $('reload').onclick = () => location.reload();
     $('jobName').textContent = job.name;
     $('message').hidden = true;
     $('app').hidden = false;
-    // Finish anything left over from last time
+    // Bring back anything left over from last time. Photos already sent off carry on uploading.
     const left = await store('readonly', s => s.getAll()).catch(() => []);
-    left.filter(p => p.jobId === jobId).sort((a, b) => a.created - b.created).forEach(addPhoto);
+    left.filter(p => p.jobId === jobId).sort((a, b) => a.created - b.created).forEach(p => addPhoto({ ...p, state: p.sent === false ? 'ready' : 'waiting' }));
     pump();
   } catch (err) {
     const canRetry = err.code === 'NETWORK' || err.code === 'RETRY';

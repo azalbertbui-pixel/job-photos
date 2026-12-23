@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <title>Job Photos</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <main>
@@ -31,8 +31,24 @@
     </div>
 
     <div class="panel" id="uploads" hidden>
-      <p id="summary" role="status"></p>
-      <ul id="photos"></ul>
+      <h2 id="uploadsTitle" tabindex="-1">Check your photos</h2>
+      <p id="uploadsHelp" class="muted small">Tap a photo to see it larger. Tap × to remove one you don't want.</p>
+      <ul id="photos" class="grid"></ul>
+      <p id="problems" class="error small" hidden></p>
+    </div>
+
+    <div id="bar" hidden>
+      <p id="removed" role="status" hidden>Photo removed. <button id="undo">Undo</button></p>
+      <div id="sending" hidden>
+        <p id="progressText" role="status"></p>
+        <progress id="progress" aria-labelledby="progressText"></progress>
+      </div>
+      <button id="upload" class="primary big"></button>
+    </div>
+
+    <div class="panel" id="finished" hidden>
+      <p id="finishedText"></p>
+      <ul id="finishedPhotos" class="grid"></ul>
     </div>
   </div>
 </main>
@@ -47,9 +63,24 @@
   </div>
 </div>
 
-<script src="config.js"></script>
-<script src="api.js"></script>
-<script src="photo.js"></script>
-<script src="upload.js"></script>
+<dialog id="viewer" aria-label="Photo">
+  <img id="viewerImage" alt="Selected photo">
+  <div class="row">
+    <button id="viewerRemove" class="danger">Remove photo</button>
+    <button id="viewerClose" class="primary">Keep photo</button>
+  </div>
+</dialog>
+
+<dialog id="result" aria-labelledby="resultTitle" aria-describedby="resultText">
+  <div id="resultMark" aria-hidden="true">✓</div>
+  <h2 id="resultTitle"></h2>
+  <p id="resultText"></p>
+  <button id="resultClose" class="primary big"></button>
+</dialog>
+
+<script src="config.js?v=2"></script>
+<script src="api.js?v=2"></script>
+<script src="photo.js?v=2"></script>
+<script src="upload.js?v=2"></script>
 </body>
 </html>

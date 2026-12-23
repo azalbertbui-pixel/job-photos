@@ -70,7 +70,7 @@ async function finishPhoto(canvas, person, date, dateIsKnown) {
   stamp(canvas, person, date, dateIsKnown);
   const blob = await new Promise(done => canvas.toBlob(done, 'image/jpeg', 0.88));
   if (!blob) throw new Error('This phone ran out of memory. Try fewer photos at once.');
-  return { person, day: dayOf(date), time: timeOf(date), blob, thumb: drawScaled(canvas, canvas.width, canvas.height, 200).toDataURL('image/jpeg', 0.7) };
+  return { person, day: dayOf(date), time: timeOf(date), blob, thumb: drawScaled(canvas, canvas.width, canvas.height, 400).toDataURL('image/jpeg', 0.7) };
 }
 
 async function photoFromFile(file, person) {

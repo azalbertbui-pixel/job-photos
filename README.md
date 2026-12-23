@@ -33,8 +33,9 @@ Create QR codes only from that address. A code points to wherever the admin page
 ## Good to know
 
 - Anyone with a job's QR code or link can add photos to that job. They cannot see the folder, its photos or other jobs. Use **Close job** when the work is finished.
+- Photos wait on the page until the contractor taps **Upload**, so they can remove mistakes first. Uploaded photos can only be deleted in Drive.
 - Photos are resized to 3200 pixels on the long side.
-- If the signal drops, waiting photos stay in the phone's browser and upload when it returns, or when the same link is opened again.
+- If the signal drops, photos being uploaded stay in the phone's browser and finish when it returns, or when the same link is opened again. Photos not sent yet are also kept, ready to upload.
 - Camera roll photos use the date they were taken. If a photo has no date, the stamp says "Uploaded" with the current date and time.
 
 ## Changing the Google script later
