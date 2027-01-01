@@ -37,30 +37,45 @@ function labeledQr(job) {
   return out;
 }
 
+// A finished job is filed under Archived. The script stores this as active: false,
+// which also stops its QR code from accepting photos.
 function render() {
-  $('listNote').textContent = jobs.length ? '' : 'No jobs yet. Create one above to get its QR code.';
-  $('jobs').replaceChildren(...jobs.map(card));
+  const active = jobs.filter(j => j.active), archived = jobs.filter(j => !j.active);
+  $('activeTitle').textContent = `Active jobs (${active.length})`;
+  $('jobs').replaceChildren(...(active.length ? active.map(activeCard)
+    : [el('p', { className: 'muted', textContent: 'No active jobs. Create one above to get its QR code.' })]));
+  $('archive').hidden = !archived.length;
+  $('archiveTitle').textContent = `Archived jobs (${archived.length})`;
+  $('archivedJobs').replaceChildren(...archived.map(archivedCard));
 }
 
-function card(job) {
+// Buttons for one job, which share a line for showing errors
+function controls() {
   const error = el('p', { className: 'error', role: 'alert' });
   const button = (text, run, className = '') => {
     const b = el('button', { type: 'button', textContent: text, className });
     b.onclick = async () => {
-      b.disabled = true; error.textContent = '';
+      b.disabled = true; error.textContent = ''; $('listNote').textContent = '';
       try { await run(b); } catch (err) { error.textContent = err.message; }
       b.disabled = false;
     };
     return b;
   };
+  return { error, button };
+}
+
+const folderLine = (text, job) => el('p', { className: 'small' }, text,
+  el('a', { href: folderLink(job), target: '_blank', rel: 'noopener', textContent: job.folderName }));
+
+function activeCard(job) {
+  const { error, button } = controls();
   const qr = drawQr(jobLink(job), 6);
   qr.setAttribute('role', 'img');
   qr.setAttribute('aria-label', `QR code for ${job.name}`);
 
-  return el('section', { className: 'panel job' + (job.active ? '' : ' closed') }, qr, el('div', {},
-    el('h2', { textContent: job.name }),
-    el('p', { className: 'small' }, job.active ? 'Accepting photos. Saves to ' : 'Closed to new photos. Saved to ',
-      el('a', { href: folderLink(job), target: '_blank', rel: 'noopener', textContent: job.folderName })),
+  return el('section', { className: 'panel job' }, qr, el('div', {},
+    el('h3', { textContent: job.name }),
+    folderLine('Accepting photos. Saves to ', job),
     el('div', { className: 'row' },
       button('Print sign', () => printSign(job)),
       button('Download QR', () => {
@@ -71,17 +86,34 @@ function card(job) {
         b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy link'; }, 1500);
       }),
       button('Edit', () => edit(job)),
-      button(job.active ? 'Close job' : 'Reopen job', async () => {
-        replaceJob(await ask('setActive', { jobId: job.id, active: !job.active }));
-      }),
-      button('Remove', async () => {
-        if (!confirm(`Remove "${job.name}"? Its QR code will stop working for good. Photos already in Drive stay there.`)) return;
-        await ask('removeJob', { jobId: job.id });
-        jobs = jobs.filter(j => j.id !== job.id);
-        if (editing === job.id) edit(null);
-        render();
-      }, 'danger')),
+      button('Archive', () => setActive(job, false))),
     error));
+}
+
+function archivedCard(job) {
+  const { error, button } = controls();
+  return el('section', { className: 'panel archived' },
+    el('div', {}, el('h3', { textContent: job.name }), folderLine('Photos in ', job)),
+    el('div', { className: 'row' },
+      button('Restore', () => setActive(job, true)),
+      button('Remove', () => remove(job), 'danger')),
+    error);
+}
+
+async function setActive(job, active) {
+  const saved = await ask('setActive', { jobId: job.id, active });
+  if (editing === job.id) edit(null);
+  replaceJob(saved);
+  $('listNote').textContent = active
+    ? `${job.name} is active again. Its QR code works.`
+    : `${job.name} is archived. Its QR code no longer accepts photos.`;
+}
+
+async function remove(job) {
+  if (!confirm(`Remove "${job.name}"? Its QR code will stop working for good. Photos already in Drive stay there.`)) return;
+  await ask('removeJob', { jobId: job.id });
+  jobs = jobs.filter(j => j.id !== job.id);
+  render();
 }
 
 function replaceJob(job) {

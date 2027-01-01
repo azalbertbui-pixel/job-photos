@@ -3,7 +3,7 @@
 Contractors scan a job's QR code and add photos from their phone. Each photo is stamped with their name, the date and the time, then saved to that job's Google Drive folder in a subfolder for the day.
 
 - `index.html`: the page the QR codes open
-- `admin.html`: create jobs, print QR codes, close jobs
+- `admin.html`: create jobs, print QR codes, archive finished jobs
 - `google-script/Code.gs`: runs in your Google account and saves the photos to Drive
 
 GitHub Pages hosts the web pages. Google Apps Script does the saving. Both are free.
@@ -32,7 +32,7 @@ Create QR codes only from that address. A code points to wherever the admin page
 
 ## Good to know
 
-- Anyone with a job's QR code or link can add photos to that job. They cannot see the folder, its photos or other jobs. Use **Close job** when the work is finished.
+- Anyone with a job's QR code or link can add photos to that job. They cannot see the folder, its photos or other jobs. Use **Archive** when the work is finished: the job moves to the Archived list and its code stops accepting photos until you restore it.
 - Photos wait on the page until the contractor taps **Upload**, so they can remove mistakes first. Uploaded photos can only be deleted in Drive.
 - Photos are resized to 3200 pixels on the long side.
 - If the signal drops, photos being uploaded stay in the phone's browser and finish when it returns, or when the same link is opened again. Photos not sent yet are also kept, ready to upload.

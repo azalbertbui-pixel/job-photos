@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <title>Job Photos admin</title>
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <main class="wide">
@@ -32,8 +32,14 @@
       </div>
       <p id="formError" class="error" role="alert"></p>
     </form>
-    <p id="listNote" class="muted" role="status" style="margin-top:18px"></p>
+    <p id="listNote" role="status"></p>
+    <h2 id="activeTitle" class="group"></h2>
     <div id="jobs"></div>
+    <details id="archive" hidden>
+      <summary id="archiveTitle" class="group"></summary>
+      <p class="muted small">Finished jobs. Their QR codes don't accept photos until you restore them. Photos in Drive are not affected.</p>
+      <div id="archivedJobs"></div>
+    </details>
   </div>
 </main>
 
@@ -43,9 +49,9 @@
   <img alt="">
 </div>
 
-<script src="config.js?v=3"></script>
-<script src="api.js?v=3"></script>
-<script src="qr.js?v=3"></script>
-<script src="admin.js?v=3"></script>
+<script src="config.js?v=4"></script>
+<script src="api.js?v=4"></script>
+<script src="qr.js?v=4"></script>
+<script src="admin.js?v=4"></script>
 </body>
 </html>
